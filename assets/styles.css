@@ -244,12 +244,19 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 
 /* Preview & Studio Panels */
 .preview-box {
-  background: var(--bg-app); border: 1px solid var(--border); border-radius: var(--radius);
-  min-height: 180px; max-height: 320px; display: flex; align-items: center; justify-content: center;
+  background: #000; border: 1px solid var(--border); border-radius: var(--radius);
+  min-height: 180px; max-height: 360px; display: flex; align-items: center; justify-content: center;
   overflow: hidden; position: relative; margin-bottom: 10px;
 }
-.preview-box img { max-width: 100%; max-height: 300px; transition: transform 0.15s; }
-.preview-box video { width: 100%; max-height: 300px; }
+.preview-box img { max-width: 100%; max-height: 340px; object-fit: contain; transition: transform 0.15s; }
+.preview-box video { width: 100%; height: auto; max-height: 340px; object-fit: contain; display: block; background: #000; }
+.seek-bar-wrap {
+  width: 100%; display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 11px;
+  font-family: var(--font-mono); color: var(--text-secondary);
+}
+.seek-bar-wrap input[type="range"] {
+  flex: 1; accent-color: var(--accent); cursor: pointer; height: 6px;
+}
 .prop-grid { display: grid; grid-template-columns: 110px 1fr; gap: 6px 8px; font-size: 12px; }
 .prop-k { color: var(--text-muted); }
 .prop-v { word-break: break-all; }

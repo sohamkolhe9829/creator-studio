@@ -1139,8 +1139,8 @@ async function renderInspector(openMobile = false) {
       <div class="prop-k">Size</div><div class="prop-v">${item.isDirectory ? 'Folder' : formatBytes(item.size)}</div>
       <div class="prop-k">Path</div><div class="prop-v">${escapeHtml(item.relativePath)}</div>
       <div class="prop-k">Modified</div><div class="prop-v">${item.modifiedAt ? escapeHtml(new Date(item.modifiedAt).toLocaleString()) : 'Unavailable'}</div>
-      <div class="prop-k">Resolution</div><div class="prop-v">${item.metadata?.width ? `${item.metadata.width}×${item.metadata.height}` : 'Unavailable'}</div>
-      <div class="prop-k">Duration</div><div class="prop-v">${item.metadata?.duration != null ? `${item.metadata.duration}s` : 'Unavailable'}</div>
+      <div class="prop-k">Resolution</div><div class="prop-v" id="propRes">${item.metadata?.width ? `${item.metadata.width}×${item.metadata.height}` : 'Unavailable'}</div>
+      <div class="prop-k">Duration</div><div class="prop-v" id="propDur">${item.metadata?.duration != null ? `${item.metadata.duration}s` : 'Unavailable'}</div>
       <div class="prop-k">Camera</div><div class="prop-v">${escapeHtml([item.metadata?.cameraMake, item.metadata?.cameraModel].filter(Boolean).join(' ') || item.metadata?.cameraSource || 'Unavailable')}</div>
       <div class="prop-k">Checksum</div><div class="prop-v" id="propHash"><button id="btnCalcHash">Compute SHA-256</button></div>
     </div>
@@ -1212,13 +1212,81 @@ async function renderInspector(openMobile = false) {
       document.getElementById('pvZoomOut').onclick = () => { previewState.zoom = Math.max(0.25, previewState.zoom - 0.25); updateImg(); };
       document.getElementById('pvRotate').onclick = () => { previewState.rotate = (previewState.rotate + 90) % 360; updateImg(); };
     } else if (item.category === 'video' && mediaUrl) {
-      box.innerHTML = `<video id="pvVid" src="${escapeHtml(mediaUrl)}" controls playsinline></video>`;
-      ctrls.innerHTML = `<button id="pvStepBack">-1f</button><button id="pvStepFwd">+1f</button>
-        <select id="pvSpeed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="1.5">1.5x</option><option value="2">2x</option></select>`;
+      const fmtTime = (sec) => {
+        if (!Number.isFinite(sec) || sec < 0) return '00:00';
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      };
+      box.innerHTML = `<video id="pvVid" src="${escapeHtml(mediaUrl)}" controls playsinline preload="metadata"></video>`;
+      ctrls.innerHTML = `
+        <div class="seek-bar-wrap">
+          <span id="pvTimeCur">00:00</span>
+          <input type="range" id="pvSeek" min="0" max="1000" value="0" step="1" aria-label="Video seek slider">
+          <span id="pvTimeDur">00:00</span>
+        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;width:100%;align-items:center;">
+          <button id="pvPlayPause">Play</button>
+          <button id="pvSkipBack">-5s</button>
+          <button id="pvSkipFwd">+5s</button>
+          <button id="pvStepBack">-1f</button>
+          <button id="pvStepFwd">+1f</button>
+          <select id="pvSpeed">
+            <option value="0.25">0.25x</option>
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1x</option>
+            <option value="1.5">1.5x</option>
+            <option value="2">2x</option>
+          </select>
+          <button id="pvFullscreen">⛶ Full</button>
+          <span id="pvResBadge" style="margin-left:auto;font-size:11px;color:var(--text-muted);"></span>
+        </div>`;
       const vid = document.getElementById('pvVid');
+      const seek = document.getElementById('pvSeek');
+      const timeCur = document.getElementById('pvTimeCur');
+      const timeDur = document.getElementById('pvTimeDur');
+      const playBtn = document.getElementById('pvPlayPause');
+      let scrubbing = false;
+
+      vid.onloadedmetadata = () => {
+        timeDur.textContent = fmtTime(vid.duration);
+        if (vid.videoWidth && vid.videoHeight) {
+          const resStr = `${vid.videoWidth}×${vid.videoHeight}`;
+          document.getElementById('pvResBadge').textContent = resStr;
+          const propRes = document.getElementById('propRes');
+          if (propRes) propRes.textContent = resStr;
+        }
+        if (Number.isFinite(vid.duration)) {
+          const propDur = document.getElementById('propDur');
+          if (propDur) propDur.textContent = `${vid.duration.toFixed(2)}s`;
+        }
+      };
+      vid.ontimeupdate = () => {
+        if (!scrubbing && vid.duration > 0) {
+          seek.value = Math.round((vid.currentTime / vid.duration) * 1000);
+          timeCur.textContent = fmtTime(vid.currentTime);
+        }
+      };
+      vid.onplay = () => { playBtn.textContent = 'Pause'; };
+      vid.onpause = () => { playBtn.textContent = 'Play'; };
+
+      seek.oninput = () => {
+        scrubbing = true;
+        if (vid.duration > 0) {
+          const target = (Number(seek.value) / 1000) * vid.duration;
+          timeCur.textContent = fmtTime(target);
+          vid.currentTime = target;
+        }
+      };
+      seek.onchange = () => { scrubbing = false; };
+
+      playBtn.onclick = () => { if (vid.paused) vid.play(); else vid.pause(); };
+      document.getElementById('pvSkipBack').onclick = () => { vid.currentTime = Math.max(0, vid.currentTime - 5); };
+      document.getElementById('pvSkipFwd').onclick = () => { vid.currentTime = Math.min(vid.duration || vid.currentTime + 5, vid.currentTime + 5); };
       document.getElementById('pvStepBack').onclick = () => { vid.pause(); vid.currentTime = Math.max(0, vid.currentTime - 1 / 30); };
       document.getElementById('pvStepFwd').onclick = () => { vid.pause(); vid.currentTime += 1 / 30; };
       document.getElementById('pvSpeed').onchange = (e) => { vid.playbackRate = Number(e.target.value); };
+      document.getElementById('pvFullscreen').onclick = () => { if (vid.requestFullscreen) vid.requestFullscreen(); };
     } else if (item.category === 'audio' && mediaUrl) {
       box.innerHTML = `<audio src="${escapeHtml(mediaUrl)}" controls style="width:92%;"></audio>`;
     } else if (item.category === 'document' && adapter.readTextSlice) {
