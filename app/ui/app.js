@@ -1363,6 +1363,55 @@ function renderStatusBar() {
   document.getElementById('btnToggleOps').onclick = () => { showOpDrawer = !showOpDrawer; renderOpDrawer(); };
 }
 
+function syncModebarControls(tab) {
+  const flatBtn = document.getElementById('btnFlatView');
+  if (flatBtn) {
+    flatBtn.textContent = tab?.flatMode ? 'Flat: On' : 'Flat: Off';
+    flatBtn.classList.toggle('primary', Boolean(tab?.flatMode));
+  }
+  const sortSel = document.getElementById('sortBySelect');
+  if (sortSel && tab?.sortConfigs?.[0]) {
+    const val = `${tab.sortConfigs[0].field}:${tab.sortConfigs[0].direction}`;
+    if ([...sortSel.options].some((o) => o.value === val)) sortSel.value = val;
+  }
+  const groupSel = document.getElementById('groupBySelect');
+  if (groupSel && tab) groupSel.value = tab.groupBy || 'none';
+  const viewSel = document.getElementById('viewModeSelect');
+  if (viewSel && tab) viewSel.value = tab.viewMode || 'table';
+}
+
+async function toggleFlatMode(tab, forceEnable = null) {
+  if (!tab || !tab.rootId) return;
+  const enable = forceEnable !== null ? forceEnable : !tab.flatMode;
+  tab.flatMode = enable;
+  if (!enable) {
+    tab.searchResults = null;
+    syncModebarControls(tab);
+    renderAll();
+    return;
+  }
+  tab.isLoading = true;
+  syncModebarControls(tab);
+  renderWorkspace();
+  try {
+    const all = [];
+    await adapter.walkDirectory(tab.rootId, tab.currentPath, {
+      recursive: true,
+      onEntry: (entry) => {
+        const cm = store.getCreatorMeta(tab.rootId, entry.relativePath);
+        if (cm) entry.creator = cm;
+        all.push(entry);
+      },
+    });
+    tab.searchResults = all;
+  } catch (err) {
+    showToast(`Flat scan failed: ${err.message}`, 'danger');
+  } finally {
+    tab.isLoading = false;
+  }
+  renderAll();
+}
+
 function renderAll() {
   applyThemeAndDensity();
   syncModebarControls(getActiveTab());
@@ -1449,55 +1498,6 @@ function wireEvents() {
       renderWorkspace();
     };
   });
-
-function syncModebarControls(tab) {
-  const flatBtn = document.getElementById('btnFlatView');
-  if (flatBtn) {
-    flatBtn.textContent = tab?.flatMode ? 'Flat: On' : 'Flat: Off';
-    flatBtn.classList.toggle('primary', Boolean(tab?.flatMode));
-  }
-  const sortSel = document.getElementById('sortBySelect');
-  if (sortSel && tab?.sortConfigs?.[0]) {
-    const val = `${tab.sortConfigs[0].field}:${tab.sortConfigs[0].direction}`;
-    if ([...sortSel.options].some((o) => o.value === val)) sortSel.value = val;
-  }
-  const groupSel = document.getElementById('groupBySelect');
-  if (groupSel && tab) groupSel.value = tab.groupBy || 'none';
-  const viewSel = document.getElementById('viewModeSelect');
-  if (viewSel && tab) viewSel.value = tab.viewMode || 'table';
-}
-
-async function toggleFlatMode(tab, forceEnable = null) {
-  if (!tab || !tab.rootId) return;
-  const enable = forceEnable !== null ? forceEnable : !tab.flatMode;
-  tab.flatMode = enable;
-  if (!enable) {
-    tab.searchResults = null;
-    syncModebarControls(tab);
-    renderAll();
-    return;
-  }
-  tab.isLoading = true;
-  syncModebarControls(tab);
-  renderWorkspace();
-  try {
-    const all = [];
-    await adapter.walkDirectory(tab.rootId, tab.currentPath, {
-      recursive: true,
-      onEntry: (entry) => {
-        const cm = store.getCreatorMeta(tab.rootId, entry.relativePath);
-        if (cm) entry.creator = cm;
-        all.push(entry);
-      },
-    });
-    tab.searchResults = all;
-  } catch (err) {
-    showToast(`Flat scan failed: ${err.message}`, 'danger');
-  } finally {
-    tab.isLoading = false;
-  }
-  renderAll();
-}
 
   document.getElementById('btnFlatView').onclick = () => toggleFlatMode(getActiveTab());
   document.getElementById('sortBySelect').onchange = (e) => {
