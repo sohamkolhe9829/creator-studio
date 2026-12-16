@@ -55,7 +55,6 @@ export class BrowserFSAdapter {
           handle = await window.showDirectoryPicker({ mode });
         } catch (err) {
           if (err?.name === 'AbortError') throw err;
-          // Retry read-only if readwrite was rejected, else fall back to webkitdirectory
           if (mode === 'readwrite') {
             handle = await window.showDirectoryPicker({ mode: 'read' });
           } else {
@@ -78,11 +77,16 @@ export class BrowserFSAdapter {
         if (err?.name === 'AbortError') {
           throw new Error('Directory selection was cancelled');
         }
-        // Fall through to webkitdirectory fallback (e.g. file:// origin SecurityError)
+        if (err?.name === 'SecurityError') {
+          throw new Error(`Browser blocked access to this folder (${err.message}). Try selecting a subfolder inside the SSD, or use the Desktop Server / Android APK.`);
+        }
+        // Fall through to webkitdirectory fallback
       }
     }
 
-    // Fallback: <input type="file" webkitdirectory> attached to DOM for Safari/Mobile compatibility
+    const isAndroidBrowser = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
+
+    // Fallback: <input type="file" webkitdirectory> attached to DOM
     return new Promise((resolve, reject) => {
       const input = document.createElement('input');
       input.type = 'file';
@@ -91,34 +95,45 @@ export class BrowserFSAdapter {
       input.style.display = 'none';
       document.body.appendChild(input);
 
+      let settled = false;
       const cleanup = () => {
         if (input.parentNode) input.parentNode.removeChild(input);
       };
 
       input.oncancel = () => {
+        if (settled) return;
+        settled = true;
         cleanup();
-        reject(new Error('Directory selection was cancelled'));
+        if (isAndroidBrowser) {
+          reject(new Error('Android mobile browsers restrict folder/USB-C SSD access. Please install and open CreatorStudio-debug.apk for full USB-C SSD access.'));
+        } else {
+          reject(new Error('Directory selection was cancelled'));
+        }
       };
 
       input.onchange = () => {
+        if (settled) return;
+        settled = true;
         const files = Array.from(input.files || []);
         cleanup();
         if (!files.length) {
-          reject(new Error('Selected folder is empty or browser did not return files'));
+          reject(new Error(isAndroidBrowser
+            ? 'Android mobile browsers do not support folder selection via webkitdirectory. Please install CreatorStudio-debug.apk for USB-C SSD access.'
+            : 'Selected folder is empty or browser did not return files'));
           return;
         }
         const rootName = (files[0].webkitRelativePath || 'Selected Folder').split('/')[0];
         const rootId = `wk_${this._rootCounter++}`;
         const tree = new Map();
         for (const f of files) {
-          const parts = f.webkitRelativePath.split('/');
-          const rel = parts.slice(1).join('/');
+          const rel = f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1).join('/') : f.name;
           if (!rel) continue;
+          const parts = rel.split('/');
           let cur = '';
-          for (let i = 0; i < parts.length - 2; i++) {
-            cur = cur ? `${cur}/${parts[i + 1]}` : parts[i + 1];
+          for (let i = 0; i < parts.length - 1; i++) {
+            cur = cur ? `${cur}/${parts[i]}` : parts[i];
             if (!tree.has(cur)) {
-              tree.set(cur, { isDirectory: true, name: parts[i + 1], relativePath: cur });
+              tree.set(cur, { isDirectory: true, name: parts[i], relativePath: cur });
             }
           }
           tree.set(rel, { isDirectory: false, file: f, name: f.name, relativePath: rel });
