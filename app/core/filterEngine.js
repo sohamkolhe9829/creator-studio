@@ -267,14 +267,15 @@ export function evaluateCondition(item, cond, options = {}) {
   const cmpRaw = cs ? strRaw : strRaw.toLowerCase();
   const strVal = String(cond.value ?? '');
   const cmpVal = cs ? strVal : strVal.toLowerCase();
+  const normExt = (v) => (cond.field === 'extension' ? v.replace(/^\./, '') : v);
 
   switch (op) {
     case 'equals':
       if (cond.field === 'size') return Number(raw) === normalizeNum(cond.value, cond.unit);
-      return cmpRaw === cmpVal;
+      return cmpRaw === normExt(cmpVal);
     case 'not_equals':
       if (cond.field === 'size') return Number(raw) !== normalizeNum(cond.value, cond.unit);
-      return cmpRaw !== cmpVal;
+      return cmpRaw !== normExt(cmpVal);
     case 'contains':
       return cmpRaw.includes(cmpVal);
     case 'not_contains':
@@ -295,7 +296,10 @@ export function evaluateCondition(item, cond, options = {}) {
       const list = Array.isArray(cond.value)
         ? cond.value
         : strVal.split(',').map((s) => s.trim()).filter(Boolean);
-      return list.some((v) => (cs ? strRaw === v : cmpRaw === v.toLowerCase()));
+      return list.some((v) => {
+        const nv = normExt(cs ? v : v.toLowerCase());
+        return cmpRaw === nv;
+      });
     }
     case 'matches_all': {
       const list = Array.isArray(cond.value)

@@ -80,6 +80,7 @@ function createTab(overrides = {}) {
     sortConfigs: [{ field: 'natural', direction: 'asc' }],
     groupBy: 'none',
     viewMode: 'table', // 'table'|'compact'|'large'|'grid'|'gallery'|'media'|'timeline'
+    flatMode: false,
     selectedPaths: new Set(),
     lastSelectedPath: null,
     activePreviewPath: null,
@@ -157,6 +158,9 @@ async function loadTabDirectory(tab, path = tab.currentPath, pushHistory = false
 
 function getVisibleItems(tab) {
   let items = tab.searchResults !== null ? tab.searchResults : tab.entries;
+  if (tab.flatMode) {
+    items = items.filter((i) => !i.isDirectory);
+  }
   if (!store.state.preferences.showHidden) {
     items = items.filter((i) => !i.hidden);
   }
@@ -384,12 +388,19 @@ function renderSidebar() {
 async function authorizeNewStorage() {
   try {
     if (adapter.capabilities.mode === 'desktop_server') {
-      const dirPath = window.prompt('Enter full local folder or SSD path (e.g. /Volumes/MySSD or /Users/...):');
-      if (!dirPath) return;
-      const added = await adapter.addRoot(dirPath);
+      let added = null;
+      try {
+        added = await adapter.pickNativeRoot();
+      } catch (e) {
+        if (e.message && e.message.includes('cancelled')) return;
+        const dirPath = window.prompt('Enter full local folder or SSD path (e.g. /Volumes/MySSD or /Users/...):');
+        if (!dirPath) return;
+        added = await adapter.addRoot(dirPath);
+      }
       roots = await adapter.getRoots();
       const tab = getActiveTab();
       tab.rootId = added.rootId;
+      showToast(`Authorized "${added.label}"`, 'success');
       await loadTabDirectory(tab, '', true);
     } else if (typeof adapter.pickDirectory === 'function') {
       const picked = await adapter.pickDirectory();
@@ -448,10 +459,50 @@ function renderFilterPanel() {
     </div>`;
   };
 
+  const BUILTIN_FILTER_PRESETS = [
+    {
+      id: 'recap_2026_videos',
+      name: '2026 Video Recap (.mp4, .mkv, .mov)',
+      flatMode: true,
+      sortConfigs: [{ field: 'createdAt', direction: 'asc' }],
+      groupBy: 'created_month',
+      filter: {
+        type: 'group',
+        logic: 'AND',
+        children: [
+          { field: 'extension', operator: 'matches_any', value: 'mp4, mkv, mov' },
+          { field: 'createdAt', operator: 'date_range', value: '2026-01-01', value2: '2026-12-31' },
+        ],
+      },
+    },
+    {
+      id: 'all_videos_flat',
+      name: 'All Videos (.mp4, .mkv, .mov)',
+      flatMode: true,
+      sortConfigs: [{ field: 'createdAt', direction: 'desc' }],
+      groupBy: 'created_month',
+      filter: {
+        type: 'group',
+        logic: 'AND',
+        children: [
+          { field: 'extension', operator: 'matches_any', value: 'mp4, mkv, mov' },
+        ],
+      },
+    },
+  ];
+
+  const allPresets = [...BUILTIN_FILTER_PRESETS, ...store.state.filterPresets];
+  const presetOpts = allPresets.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
+
   fp.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
       <div><strong>Master Filter Builder</strong> <span style="color:var(--text-muted);font-size:11px;margin-left:8px;">${escapeHtml(formatFilterExpression(fg))}</span></div>
-      <div style="display:flex;gap:6px;">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <select id="presetSelect" style="max-width:240px;">
+          <option value="">-- Load Master Filter Preset --</option>
+          ${presetOpts}
+        </select>
+        <button id="btnApplyPreset">Apply Preset</button>
         <button id="btnSaveFilterPreset">Save Preset</button>
         <button id="btnResetFilters">Reset All</button>
       </div>
@@ -504,6 +555,22 @@ function renderFilterPanel() {
       };
     });
   });
+  document.getElementById('btnApplyPreset').onclick = async () => {
+    const pid = document.getElementById('presetSelect').value;
+    const preset = allPresets.find((p) => p.id === pid);
+    if (!preset) return;
+    tab.filterGroup = structuredClone(preset.filter);
+    if (preset.sortConfigs) tab.sortConfigs = structuredClone(preset.sortConfigs);
+    if (preset.groupBy) tab.groupBy = preset.groupBy;
+    if (preset.flatMode && !tab.flatMode) {
+      await toggleFlatMode(tab, true);
+    }
+    syncModebarControls(tab);
+    renderFilterPanel();
+    renderWorkspace();
+    renderStatusBar();
+    showToast(`Applied "${preset.name}"`, 'success');
+  };
   document.getElementById('btnResetFilters').onclick = () => {
     tab.filterGroup = { type: 'group', logic: 'AND', children: [] };
     renderFilterPanel();
@@ -574,25 +641,28 @@ function renderExplorerPane(tab, paneEl) {
         <thead><tr>
           <th style="width:28px;"><input type="checkbox" id="chkSelectAll"></th>
           <th data-sort="natural">Name</th>
+          <th data-sort="path">Folder</th>
           <th data-sort="category">Type</th>
           <th data-sort="size">Size</th>
+          <th data-sort="createdAt">Created</th>
           <th data-sort="modifiedAt">Modified</th>
           <th data-sort="resolution">Resolution</th>
-          <th>Camera / Source</th>
         </tr></thead><tbody>`;
       for (const item of groupList.slice(0, 1000)) {
         const sel = tab.selectedPaths.has(item.relativePath) ? 'selected' : '';
         const res = item.metadata?.width && item.metadata?.height ? `${item.metadata.width}×${item.metadata.height}` : '—';
-        const cam = [item.metadata?.cameraMake, item.metadata?.cameraModel].filter(Boolean).join(' ') || item.metadata?.cameraSource || '—';
+        const cre = item.createdAt ? new Date(item.createdAt).toLocaleString() : 'Unavailable';
         const mod = item.modifiedAt ? new Date(item.modifiedAt).toLocaleString() : 'Unavailable';
+        const folderLabel = item.parentPath || '/';
         html += `<tr class="file-row ${sel}" data-path="${escapeHtml(item.relativePath)}" data-dir="${item.isDirectory}">
           <td><input type="checkbox" class="row-chk" ${sel ? 'checked' : ''}></td>
           <td title="${escapeHtml(item.relativePath)}"><span style="display:inline-flex;align-items:center;gap:6px;">${categoryIcon(item)} ${escapeHtml(item.name)}</span></td>
+          <td title="${escapeHtml(folderLabel)}" style="color:var(--text-secondary);">${escapeHtml(folderLabel)}</td>
           <td>${escapeHtml(item.isDirectory ? 'Folder' : (item.extension?.toUpperCase() || item.category))}</td>
           <td>${item.isDirectory ? '—' : formatBytes(item.size)}</td>
+          <td>${escapeHtml(cre)}</td>
           <td>${escapeHtml(mod)}</td>
           <td>${escapeHtml(res)}</td>
-          <td>${escapeHtml(cam)}</td>
         </tr>`;
       }
       html += `</tbody></table>`;
@@ -1227,6 +1297,7 @@ function renderStatusBar() {
 
 function renderAll() {
   applyThemeAndDensity();
+  syncModebarControls(getActiveTab());
   renderTopBar();
   renderTabBar();
   renderSidebar();
@@ -1311,6 +1382,63 @@ function wireEvents() {
     };
   });
 
+function syncModebarControls(tab) {
+  const flatBtn = document.getElementById('btnFlatView');
+  if (flatBtn) {
+    flatBtn.textContent = tab?.flatMode ? 'Flat: On' : 'Flat: Off';
+    flatBtn.classList.toggle('primary', Boolean(tab?.flatMode));
+  }
+  const sortSel = document.getElementById('sortBySelect');
+  if (sortSel && tab?.sortConfigs?.[0]) {
+    const val = `${tab.sortConfigs[0].field}:${tab.sortConfigs[0].direction}`;
+    if ([...sortSel.options].some((o) => o.value === val)) sortSel.value = val;
+  }
+  const groupSel = document.getElementById('groupBySelect');
+  if (groupSel && tab) groupSel.value = tab.groupBy || 'none';
+  const viewSel = document.getElementById('viewModeSelect');
+  if (viewSel && tab) viewSel.value = tab.viewMode || 'table';
+}
+
+async function toggleFlatMode(tab, forceEnable = null) {
+  if (!tab || !tab.rootId) return;
+  const enable = forceEnable !== null ? forceEnable : !tab.flatMode;
+  tab.flatMode = enable;
+  if (!enable) {
+    tab.searchResults = null;
+    syncModebarControls(tab);
+    renderAll();
+    return;
+  }
+  tab.isLoading = true;
+  syncModebarControls(tab);
+  renderWorkspace();
+  try {
+    const all = [];
+    await adapter.walkDirectory(tab.rootId, tab.currentPath, {
+      recursive: true,
+      onEntry: (entry) => {
+        const cm = store.getCreatorMeta(tab.rootId, entry.relativePath);
+        if (cm) entry.creator = cm;
+        all.push(entry);
+      },
+    });
+    tab.searchResults = all;
+  } catch (err) {
+    showToast(`Flat scan failed: ${err.message}`, 'danger');
+  } finally {
+    tab.isLoading = false;
+  }
+  renderAll();
+}
+
+  document.getElementById('btnFlatView').onclick = () => toggleFlatMode(getActiveTab());
+  document.getElementById('sortBySelect').onchange = (e) => {
+    const tab = getActiveTab();
+    if (!tab) return;
+    const [field, direction] = e.target.value.split(':');
+    tab.sortConfigs = [{ field, direction }];
+    renderWorkspace();
+  };
   document.getElementById('viewModeSelect').onchange = (e) => {
     const tab = getActiveTab();
     if (tab) { tab.viewMode = e.target.value; renderWorkspace(); }

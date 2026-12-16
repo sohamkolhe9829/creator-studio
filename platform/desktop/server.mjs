@@ -151,6 +151,20 @@ export function createDesktopServer({
           return sendJson(res, 200, { rootId: added.rootId, label: added.label, readOnly: added.readOnly });
         }
 
+        if (pathname === '/api/pick-root' && req.method === 'POST') {
+          if (process.platform !== 'darwin') {
+            return sendJson(res, 501, { error: 'Native picker only implemented for macOS; enter path manually.' });
+          }
+          const pickedPath = await new Promise((resolve, reject) => {
+            execFile('osascript', ['-e', 'POSIX path of (choose folder with prompt "Select Folder or External SSD")'], (err, stdout) => {
+              if (err) reject(new Error('Folder selection cancelled'));
+              else resolve(stdout.trim());
+            });
+          });
+          const added = registerRoot(pickedPath);
+          return sendJson(res, 200, { rootId: added.rootId, label: added.label, readOnly: added.readOnly });
+        }
+
         if (pathname === '/api/storage' && req.method === 'GET') {
           const { full } = resolveSafePath(url.searchParams.get('rootId'), '');
           const sf = await fsp.statfs(full);
@@ -340,8 +354,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = portIdx !== -1 ? Number(args[portIdx + 1]) : 4173;
   const host = remoteEnabled ? '0.0.0.0' : '127.0.0.1';
 
+  const initialRoots = [os.homedir()];
+  if (process.platform === 'darwin' && fs.existsSync('/Volumes')) {
+    try {
+      for (const vol of fs.readdirSync('/Volumes')) {
+        if (vol !== 'Macintosh HD' && !vol.startsWith('.')) {
+          initialRoots.push(path.join('/Volumes', vol));
+        }
+      }
+    } catch { /* ignore */ }
+  }
+
   const { server, authToken } = createDesktopServer({
-    initialRoots: [os.homedir()],
+    initialRoots,
     remoteEnabled,
   });
 

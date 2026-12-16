@@ -59,6 +59,11 @@ export class DesktopHTTPAdapter {
     return res.json();
   }
 
+  async pickNativeRoot() {
+    const res = await this._fetch('/api/pick-root', { method: 'POST' });
+    return res.json();
+  }
+
   async getStorageInfo(rootId) {
     const res = await this._fetch(`/api/storage?rootId=${encodeURIComponent(rootId)}`);
     return res.json();

@@ -194,6 +194,27 @@ test('Master Filtration Engine: Nested AND/OR/NOT, sizes, timezone date boundari
   const res2 = applyFilters(files, combined, { timeZone: tz });
   assert.equal(res2.length, 1);
   assert.equal(res2[0].name, 'DJI_001.MP4');
+
+  // 2026 Video Recap: .mp4, mkv, .mov + createdAt date_range + created_month grouping
+  const recapClips = [
+    { name: 'jan.mp4', extension: 'mp4', createdAt: new Date('2026-01-15T10:00:00Z').getTime(), modifiedAt: new Date('2026-12-01T10:00:00Z').getTime(), parentPath: 'Trips/Jan' },
+    { name: 'mar.mkv', extension: 'mkv', createdAt: new Date('2026-03-20T10:00:00Z').getTime(), modifiedAt: new Date('2026-12-01T10:00:00Z').getTime(), parentPath: 'Trips/Mar' },
+    { name: 'oct.mov', extension: 'mov', createdAt: new Date('2026-10-05T10:00:00Z').getTime(), modifiedAt: new Date('2026-12-01T10:00:00Z').getTime(), parentPath: 'Trips/Oct' },
+    { name: 'pic.jpg', extension: 'jpg', createdAt: new Date('2026-10-05T10:00:00Z').getTime(), modifiedAt: new Date('2026-12-01T10:00:00Z').getTime(), parentPath: 'Trips/Oct' },
+  ];
+  const recapFilter = {
+    type: 'group',
+    logic: 'AND',
+    children: [
+      { field: 'extension', operator: 'matches_any', value: '.mp4, mkv, .mov' },
+      { field: 'createdAt', operator: 'date_range', value: '2026-01-01', value2: '2026-12-31' },
+    ],
+  };
+  const filteredRecap = applyFilters(recapClips, recapFilter, { timeZone: 'UTC' });
+  assert.equal(filteredRecap.length, 3);
+  const sortedRecap = multiLevelSort(filteredRecap, [{ field: 'createdAt', direction: 'asc' }]);
+  const groupedRecap = groupItems(sortedRecap, 'created_month');
+  assert.deepEqual([...groupedRecap.keys()], ['2026-01', '2026-03', '2026-10']);
 });
 
 test('Universal Search Engine: Recursive, depth, glob, regex, content search, cancellation', async () => {

@@ -185,14 +185,18 @@ export function groupItems(items, groupBy) {
   };
 
   for (const item of items) {
-    const dateTs = item.metadata?.capturedAt ?? item.modifiedAt ?? item.createdAt;
+    const dateTs = (groupBy === 'created_month' || groupBy === 'created_year')
+      ? (item.createdAt ?? item.metadata?.capturedAt ?? item.modifiedAt)
+      : (item.metadata?.capturedAt ?? item.modifiedAt ?? item.createdAt);
     const d = dateTs ? new Date(dateTs) : null;
 
     switch (groupBy) {
       case 'year':
+      case 'created_year':
         add(d ? String(d.getFullYear()) : 'Unknown Date', item);
         break;
       case 'month':
+      case 'created_month':
         add(d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : 'Unknown Date', item);
         break;
       case 'week':

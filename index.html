@@ -50,6 +50,14 @@
         <button class="mode-pill" data-mode="backup">Backup</button>
       </div>
       <div style="display:flex;gap:6px;align-items:center;">
+        <button id="btnFlatView" title="Show all files across subfolders (flat list)">Flat: Off</button>
+        <select id="sortBySelect" title="Sort By">
+          <option value="natural:asc">Sort: Name (A–Z)</option>
+          <option value="createdAt:desc">Sort: Created (Newest)</option>
+          <option value="createdAt:asc">Sort: Created (Oldest)</option>
+          <option value="modifiedAt:desc">Sort: Modified (Newest)</option>
+          <option value="size:desc">Sort: Size (Largest)</option>
+        </select>
         <select id="viewModeSelect" title="View Mode">
           <option value="table">Detailed Table</option>
           <option value="grid">Thumbnail Grid</option>
@@ -58,8 +66,10 @@
         </select>
         <select id="groupBySelect" title="Group By">
           <option value="none">No Grouping</option>
+          <option value="created_month">Group: Month (Created)</option>
+          <option value="created_year">Group: Year (Created)</option>
+          <option value="month">Group: Month (Captured/Mod)</option>
           <option value="year">Group: Year</option>
-          <option value="month">Group: Month</option>
           <option value="day">Group: Day</option>
           <option value="type">Group: Type</option>
           <option value="camera">Group: Camera</option>
