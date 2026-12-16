@@ -1,0 +1,15 @@
+{
+  "name": "universal-file-creator-studio",
+  "version": "1.0.0",
+  "description": "Portable, offline-first, cross-platform File Management and Content Creator Studio",
+  "type": "module",
+  "scripts": {
+    "start": "node platform/desktop/server.mjs",
+    "test": "node --test tests/*.test.js",
+    "build:standalone": "node scripts/build-standalone.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT"
+}

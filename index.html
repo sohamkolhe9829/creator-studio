@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-density="comfortable">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Universal File & Creator Studio</title>
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <button class="mobile-only icon-btn" id="btnMobileMenu" title="Menu">☰</button>
+      <div class="brand">
+        <span>CreatorStudio</span>
+        <span class="brand-badge">OFFLINE</span>
+      </div>
+      <div class="nav-group">
+        <button class="icon-btn" id="btnBack" title="Back">◀</button>
+        <button class="icon-btn" id="btnForward" title="Forward">▶</button>
+        <button class="icon-btn" id="btnUp" title="Up">▲</button>
+        <button class="icon-btn" id="btnRefresh" title="Refresh">↻</button>
+      </div>
+      <div class="breadcrumbs" id="breadcrumbs"></div>
+      <div class="search-box">
+        <input type="text" id="globalSearchInput" placeholder="Search files (⌘K)...">
+        <button id="btnDeepSearch" style="padding:2px 6px;font-size:11px;">Deep Scan</button>
+      </div>
+      <button id="btnToggleFilters">Filters</button>
+      <select id="themeSelect" title="Theme">
+        <option value="dark">Dark</option>
+        <option value="light">Light</option>
+        <option value="amoled">AMOLED</option>
+        <option value="system">System</option>
+      </select>
+    </header>
+
+    <!-- Workspace Tabs -->
+    <nav class="tabbar" id="tabBar"></nav>
+
+    <!-- Studio Mode Switcher -->
+    <div class="modebar">
+      <div class="mode-pills">
+        <button class="mode-pill active" data-mode="explorer">Explorer</button>
+        <button class="mode-pill" data-mode="creator">Creator Studio</button>
+        <button class="mode-pill" data-mode="organiser">Smart Organiser</button>
+        <button class="mode-pill" data-mode="rename">Bulk Rename</button>
+        <button class="mode-pill" data-mode="duplicates">Duplicates</button>
+        <button class="mode-pill" data-mode="analyser">Storage Analyser</button>
+        <button class="mode-pill" data-mode="backup">Backup</button>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <select id="viewModeSelect" title="View Mode">
+          <option value="table">Detailed Table</option>
+          <option value="grid">Thumbnail Grid</option>
+          <option value="gallery">Gallery</option>
+          <option value="media">Media View</option>
+        </select>
+        <select id="groupBySelect" title="Group By">
+          <option value="none">No Grouping</option>
+          <option value="year">Group: Year</option>
+          <option value="month">Group: Month</option>
+          <option value="day">Group: Day</option>
+          <option value="type">Group: Type</option>
+          <option value="camera">Group: Camera</option>
+          <option value="orientation">Group: Orientation</option>
+          <option value="sizeRange">Group: Size</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Main Body -->
+    <div class="workspace-body">
+      <aside class="sidebar" id="sidebar"></aside>
+      <main class="main-stage">
+        <div class="toolbar">
+          <button id="btnNewFolder">+ Folder</button>
+          <button id="btnCopySel">Copy</button>
+          <button id="btnCutSel">Cut</button>
+          <button id="btnPasteSel">Paste</button>
+          <button class="danger" id="btnDeleteSel">Delete</button>
+          <button id="btnExportList">Export</button>
+        </div>
+        <div class="filter-panel hidden" id="filterPanel"></div>
+        <div class="content-area" id="contentArea"></div>
+        <div class="op-drawer hidden" id="opDrawer"></div>
+      </main>
+      <aside class="inspector" id="inspector"></aside>
+    </div>
+
+    <!-- Status Bar -->
+    <footer class="statusbar" id="statusBar"></footer>
+  </div>
+
+  <div id="toastContainer" style="position:fixed;bottom:34px;right:16px;z-index:100;display:flex;flex-direction:column;gap:6px;"></div>
+  <script type="module" src="app/ui/app.js"></script>
+  <script>
+    setTimeout(function() {
+      if (!window.__CS_BOOTED) {
+        var area = document.getElementById('contentArea');
+        if (area) {
+          area.innerHTML = '<div class="empty-state" style="width:100%;"><h3>Browser blocked ES Modules on file://</h3><p>Open <strong>dist/CreatorStudio-standalone.html</strong> instead, or run the local server (<code>launchers/start-desktop.command</code>).</p></div>';
+        }
+      }
+    }, 600);
+  </script>
+</body>
+</html>
